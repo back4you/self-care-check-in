@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Self-Care Check-in</title>
+<style>
+  :root {
+    --bg: #faf6f0; --card: #ffffff; --ink: #3d3a36; --soft: #8a8378;
+    --accent: #7ba7a0; --accent-ink: #ffffff; --chip: #f0e9df;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif; min-height: 100vh;
+  }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.35rem; margin: 8px 0 2px; }
+  .sub { color: var(--soft); font-size: .95rem; margin-bottom: 20px; }
+  .card {
+    background: var(--card); border-radius: 16px; padding: 20px;
+    box-shadow: 0 2px 10px rgba(60,50,40,.07); margin-bottom: 16px;
+  }
+  .label { font-weight: 600; margin-bottom: 10px; display: block; }
+  .mood-row { display: flex; align-items: center; gap: 12px; }
+  .mood-emoji { font-size: 2rem; min-width: 2.6rem; text-align: center; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  .mood-value { font-size: 1.4rem; font-weight: 700; min-width: 2rem; text-align: center; }
+  .hint { font-size: .82rem; color: var(--soft); margin-top: 8px; }
+  input[type=text] {
+    width: 100%; padding: 10px 12px; border: 1.5px solid #e6ded2;
+    border-radius: 10px; font-size: 1rem; background: #fffdf9; color: var(--ink);
+  }
+  input[type=text]:focus { outline: none; border-color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .chip {
+    background: var(--chip); border: none; border-radius: 999px;
+    padding: 6px 12px; font-size: .85rem; cursor: pointer; color: var(--ink);
+  }
+  .chip:hover { background: #e5dbc9; }
+  .chip.on { background: var(--accent); color: var(--accent-ink); }
+  .save {
+    width: 100%; padding: 14px; border: none; border-radius: 12px;
+    background: var(--accent); color: var(--accent-ink);
+    font-size: 1.05rem; font-weight: 700; cursor: pointer;
+  }
+  .save:disabled { opacity: .5; cursor: default; }
+  .status { text-align: center; font-size: .9rem; margin-top: 12px; min-height: 1.2em; }
+  .ok { color: #4c8a53; } .err { color: #b3553f; }
+  details summary { cursor: pointer; color: var(--soft); font-size: .9rem; }
+  footer { text-align: center; color: var(--soft); font-size: .8rem; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🌱 Self-Care Check-in</h1>
+  <div class="sub" id="timestamp"></div>
+
+  <div class="card">
+    <span class="label">Wie geht's dir gerade? (1 = schwer, 10 = richtig gut)</span>
+    <div class="mood-row">
+      <div class="mood-emoji" id="moodEmoji">😐</div>
+      <input type="range" id="mood" min="1" max="10" value="6">
+      <div class="mood-value" id="moodValue">6</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <span class="label">Welches Gefühl hast du gerade?</span>
+    <input type="text" id="feeling" placeholder="z. B. ruhig, angespannt, neugierig ...">
+    <div class="chips" id="feelingChips"></div>
+  </div>
+
+  <div class="card">
+    <span class="label">Was kannst du dir gerade Gutes tun?</span>
+    <input type="text" id="activity" placeholder="Deine Selbstfürsorge-Handlung ...">
+    <div class="hint">Fällt dir gerade nichts ein? Hier ein paar Ideen:</div>
+    <div class="chips" id="activityChips"></div>
+  </div>
+
+  <button class="save" id="save">Check-in speichern</button>
+  <div class="status" id="status"></div>
+
+  <details>
+    <summary>Einstellungen (Baserow)</summary>
+    <div class="card" style="margin-top:10px">
+      <span class="label">Baserow-URL</span>
+      <input type="text" id="cfgUrl" placeholder="https://api.baserow.io">
+      <span class="label" style="margin-top:12px">Tabellen-ID</span>
+      <input type="text" id="cfgTable" placeholder="z. B. 12345">
+      <span class="label" style="margin-top:12px">API-Token</span>
+      <input type="text" id="cfgToken" placeholder="Token ...">
+      <button class="save" id="cfgSave" style="margin-top:14px;padding:10px">Speichern</button>
+    </div>
+  </details>
+  <footer>Daten bleiben lokal im Browser, bis sie an deine Baserow-Tabelle gesendet werden.</footer>
+</div>
+
+<script>
+// ================== KONFIGURATION (Standard-Werte) =========================
+// Du kannst sie hier fest hinterlegen ODER unten im Dialog "Einstellungen"
+// im Browser setzen (werden dann lokal im Browser gespeichert).
+const DEFAULTS = {
+  baserowUrl: "",      // z. B. "https://api.baserow.io"
+  tableId: "",         // ID der Tabelle "Self-Care Check-in"
+  token: ""            // Baserow API-Token (Datenbank-Berechtigung reicht)
+};
+// Feldnamen in der Baserow-Tabelle (bei Bedarf anpassen):
+const F_DATE = "Datum", F_MOOD = "Stimmung",
+      F_FEEL = "Gefühl", F_ACT = "Aktivität";
+// ============================================================================
+
+const FEELINGS = ["ruhig","froh","zufrieden","müde","gestresst","angespannt","gereizt","traurig","neugierig","dankbar","abgelenkt","erschöpft"];
+const ACTIVITIES = ["Wärmflasche","Decke holen","Wasser / Tee","Kurz spazieren","Dehnen","Zähne putzen","Snack","Fenster auf","Musik","Durchatmen","Augenpause","Buch / Lesen"];
+
+const $ = id => document.getElementById(id);
+const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem("scci_cfg") || "{}"));
+
+$("timestamp").textContent = new Date().toLocaleString("de-DE", { dateStyle: "full", timeStyle: "short" });
+
+const emojis = {1:"😖",2:"🙁",3:"😕",4:"😔",5:"😐",6:"🙂",7:"😊",8:"😄",9:"🤩",10:"🥰"};
+$("mood").addEventListener("input", e => {
+  const v = +e.target.value;
+  $("moodValue").textContent = v;
+  $("moodEmoji").textContent = emojis[v];
+});
+
+function buildChips(containerId, items, inputId) {
+  const box = $(containerId);
+  items.forEach(t => {
+    const b = document.createElement("button");
+    b.className = "chip"; b.type = "button"; b.textContent = t;
+    b.onclick = () => { $(inputId).value = t; box.querySelectorAll(".chip").forEach(c=>c.classList.remove("on")); b.classList.add("on"); };
+    box.appendChild(b);
+  });
+}
+buildChips("feelingChips", FEELINGS, "feeling");
+buildChips("activityChips", ACTIVITIES, "activity");
+
+function setStatus(msg, cls) { const s = $("status"); s.textContent = msg; s.className = "status " + (cls||""); }
+
+async function sendRow(row) {
+  const url = cfg.baserowUrl.replace(/\/+$/,"") + "/api/database/rows/table/" + cfg.tableId + "/?user_field_names=true";
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Authorization": "Token " + cfg.token, "Content-Type": "application/json" },
+    body: JSON.stringify(row)
+  });
+  if (!res.ok) throw new Error("Baserow HTTP " + res.status);
+}
+
+$("save").addEventListener("click", async () => {
+  const btn = $("save");
+  const row = {
+    [F_DATE]: new Date().toISOString(),
+    [F_MOOD]: +$("mood").value,
+    [F_FEEL]: $("feeling").value.trim(),
+    [F_ACT]: $("activity").value.trim()
+  };
+  btn.disabled = true;
+  try {
+    await sendRow(row);
+    setStatus("✓ Gespeichert – pass auf dich auf! 🌿", "ok");
+  } catch (e) {
+    // Offline / Fehler: lokal parken und später automatisch nachsenden
+    const q = JSON.parse(localStorage.getItem("scci_queue") || "[]");
+    q.push(row);
+    localStorage.setItem("scci_queue", JSON.stringify(q));
+    setStatus("Gerade nicht gesendet – lokal geparkt, wird beim nächsten Mal nachgesendet.", "err");
+  }
+  btn.disabled = false;
+});
+
+// Geparkte Einträge beim Öffnen automatisch nachsenden
+(async () => {
+  const q = JSON.parse(localStorage.getItem("scci_queue") || "[]");
+  if (!q.length) return;
+  setStatus("Sende " + q.length + " geparkte Check-ins ...");
+  const rest = [];
+  for (const row of q) { try { await sendRow(row); } catch (e) { rest.push(row); } }
+  localStorage.setItem("scci_queue", JSON.stringify(rest));
+  setStatus(rest.length ? (rest.length + " Check-ins konnten noch nicht gesendet werden.") : "✓ Alle geparkten Check-ins gesendet.", rest.length ? "err" : "ok");
+})();
+
+// Einstellungen
+function loadCfgInputs() { $("cfgUrl").value = cfg.baserowUrl; $("cfgTable").value = cfg.tableId; $("cfgToken").value = cfg.token; }
+loadCfgInputs();
+$("cfgSave").addEventListener("click", () => {
+  cfg.baserowUrl = $("cfgUrl").value.trim();
+  cfg.tableId = $("cfgTable").value.trim();
+  cfg.token = $("cfgToken").value.trim();
+  localStorage.setItem("scci_cfg", JSON.stringify(cfg));
+  setStatus("Einstellungen gespeichert.", "ok");
+});
+</script>
+</body>
+</html>
