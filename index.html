@@ -17,6 +17,26 @@
   .wrap { max-width: 520px; margin: 0 auto; padding: 24px 16px 48px; }
   h1 { font-size: 1.35rem; margin: 8px 0 2px; }
   .sub { color: var(--soft); font-size: .95rem; margin-bottom: 20px; }
+
+  /* ---------- GARTEN ---------- */
+  .garden {
+    position: relative; height: 190px; border-radius: 16px; overflow: hidden;
+    background: linear-gradient(180deg, #cfe8f5 0%, #e8f4ee 55%, #f7f1e3 56%, #e6ddc3 100%);
+    box-shadow: 0 2px 10px rgba(60,50,40,.07); margin-bottom: 16px;
+  }
+  .garden .sun { position: absolute; top: 10px; right: 14px; font-size: 1.8rem; opacity: .9; }
+  .garden .ground { position: absolute; bottom: 0; left: 0; right: 0; height: 84px; background: #e6ddc3; }
+  .plant {
+    position: absolute; bottom: 8px; transform-origin: bottom center;
+    animation: grow .9s cubic-bezier(.2,1.4,.4,1) backwards; font-size: 1.6rem;
+    filter: drop-shadow(0 1px 1px rgba(0,0,0,.15));
+  }
+  @keyframes grow { from { transform: scale(0); } to { transform: scale(1); } }
+  .garden .count {
+    position: absolute; top: 10px; left: 12px; font-size: .8rem; font-weight: 600;
+    background: rgba(255,255,255,.75); padding: 4px 10px; border-radius: 999px;
+  }
+
   .card {
     background: var(--card); border-radius: 16px; padding: 20px;
     box-shadow: 0 2px 10px rgba(60,50,40,.07); margin-bottom: 16px;
@@ -49,12 +69,43 @@
   .ok { color: #4c8a53; } .err { color: #b3553f; }
   details summary { cursor: pointer; color: var(--soft); font-size: .9rem; }
   footer { text-align: center; color: var(--soft); font-size: .8rem; margin-top: 8px; }
+
+  /* ---------- FOLLOW-UP ("letzte Sache erledigt?") ---------- */
+  .followup .vow {
+    font-style: italic; background: #f7f3ea; border-radius: 10px;
+    padding: 10px 14px; margin: 8px 0 14px; font-size: 1rem;
+  }
+  .followup .btnrow { display: flex; gap: 10px; }
+  .followup .btnrow button {
+    flex: 1; padding: 12px; border: none; border-radius: 12px; cursor: pointer;
+    font-size: 1rem; font-weight: 700;
+  }
+  .btn-yes { background: #8fbf8a; color: #fff; }
+  .btn-no  { background: #e8ddd0; color: var(--ink); }
+  .followup.done { display: none; }
+  .followup .answered { text-align: center; color: var(--soft); font-size: .9rem; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>🌱 Self-Care Check-in</h1>
   <div class="sub" id="timestamp"></div>
+
+  <div class="garden" id="garden">
+    <div class="sun">☀️</div>
+    <div class="ground"></div>
+    <div class="count" id="gardenCount">… Check-ins</div>
+  </div>
+
+  <div class="card followup done" id="followup">
+    <span class="label">Beim letzten Check-in wolltest du dir Gutes tun mit:</span>
+    <div class="vow" id="followupVow">…</div>
+    <span class="label">Hast du dich darum gekümmert?</span>
+    <div class="btnrow">
+      <button class="btn-yes" id="followupYes">Ja ✓</button>
+      <button class="btn-no" id="followupNo">Nicht geschafft</button>
+    </div>
+  </div>
 
   <div class="card">
     <span class="label">Wie geht's dir gerade? (1 = schwer, 10 = richtig gut)</span>
@@ -98,16 +149,14 @@
 
 <script>
 // ================== KONFIGURATION (Standard-Werte) =========================
-// Du kannst sie hier fest hinterlegen ODER unten im Dialog "Einstellungen"
-// im Browser setzen (werden dann lokal im Browser gespeichert).
 const DEFAULTS = {
   baserowUrl: "",      // z. B. "https://api.baserow.io"
   tableId: "",         // ID der Tabelle "Self-Care Check-in"
-  token: ""            // Baserow API-Token (Datenbank-Berechtigung reicht)
+  token: ""            // Baserow API-Token (Schreibrecht reicht)
 };
 // Feldnamen in der Baserow-Tabelle (bei Bedarf anpassen):
 const F_DATE = "Datum", F_MOOD = "Stimmung",
-      F_FEEL = "Gefühl", F_ACT = "Aktivität";
+      F_FEEL = "Gefühl", F_ACT = "Aktivität", F_DONE = "Erledigt";
 // ============================================================================
 
 const FEELINGS = ["ruhig","froh","zufrieden","müde","gestresst","angespannt","gereizt","traurig","neugierig","dankbar","abgelenkt","erschöpft"];
@@ -139,16 +188,90 @@ buildChips("activityChips", ACTIVITIES, "activity");
 
 function setStatus(msg, cls) { const s = $("status"); s.textContent = msg; s.className = "status " + (cls||""); }
 
+// ---------------- Baserow-Kommunikation ------------------------------------
+function apiUrl(params) {
+  return cfg.baserowUrl.replace(/\/+$/,"") + "/api/database/rows/table/" + cfg.tableId + "/?user_field_names=true" + (params || "");
+}
 async function sendRow(row) {
-  const url = cfg.baserowUrl.replace(/\/+$/,"") + "/api/database/rows/table/" + cfg.tableId + "/?user_field_names=true";
-  const res = await fetch(url, {
+  const res = await fetch(apiUrl(), {
     method: "POST",
     headers: { "Authorization": "Token " + cfg.token, "Content-Type": "application/json" },
     body: JSON.stringify(row)
   });
   if (!res.ok) throw new Error("Baserow HTTP " + res.status);
+  return res.json();
+}
+async function fetchLatest() {
+  // Neuester Eintrag mit Aktivität
+  const res = await fetch(apiUrl("&order_by=-Datum&size=10"), {
+    headers: { "Authorization": "Token " + cfg.token }
+  });
+  if (!res.ok) throw new Error("Baserow HTTP " + res.status);
+  const data = await res.json();
+  const rows = (data.results || []).filter(r => (r[F_ACT] || "").trim().length > 0);
+  return { count: data.count || 0, last: rows[0] || null };
+}
+async function patchDone(rowId, value) {
+  const res = await fetch(cfg.baserowUrl.replace(/\/+$/,"") + "/api/database/rows/table/" + cfg.tableId + "/" + rowId + "/?user_field_names=true", {
+    method: "PATCH",
+    headers: { "Authorization": "Token " + cfg.token, "Content-Type": "application/json" },
+    body: JSON.stringify({ [F_DONE]: value })
+  });
+  if (!res.ok) throw new Error("Baserow HTTP " + res.status);
 }
 
+// ---------------- GARTEN ----------------------------------------------------
+const PLANTS = ["🌱","🌷","🌼","🌻","🌿","🌸","🍀","🌺","🌾","🪴"];
+let plantCount = 0;
+
+function addPlant(i, animateDelay) {
+  const p = document.createElement("span");
+  p.className = "plant";
+  p.textContent = PLANTS[i % PLANTS.length];
+  // Deterministisch pseudo-zufällige, aber gleichbleibende Position/Größe
+  const x = 4 + ((i * 53) % 92);            // 4..96 %
+  p.style.left = x + "%";
+  p.style.fontSize = (1.2 + ((i * 17) % 9) / 10) + "rem";
+  if (animateDelay !== undefined) p.style.animationDelay = animateDelay + "ms";
+  $("garden").appendChild(p);
+}
+
+function renderGarden(count, isNew) {
+  plantCount = count;
+  const shown = Math.min(count, 40); // ab 40: Garten ist "voll blühend"
+  for (let i = 0; i < shown; i++) addPlant(i, i * 60);
+  $("gardenCount").textContent = count === 0
+    ? "Noch kein Check-in – dein Garten wartet 🌱"
+    : count + (count === 1 ? " Check-in 🌱" : " Check-ins 🌼") + (count > 40 ? " – dein Garten blüht üppig!" : "");
+}
+
+function gardenGrows() {
+  // Nach jedem Check-in sprießt eine neue Pflanze mit Animation
+  plantCount++;
+  const i = Math.min(plantCount, 41) - 1;
+  if (plantCount <= 41) addPlant(i, 0);
+  $("gardenCount").textContent = plantCount + (plantCount === 1 ? " Check-in 🌱" : " Check-ins 🌼") + (plantCount > 40 ? " – dein Garten blüht üppig!" : "");
+}
+
+// ---------------- FOLLOW-UP (letzte Sache erledigt?) ------------------------
+let lastRow = null;
+function showFollowup(row) {
+  lastRow = row;
+  $("followupVow").textContent = "„" + row[F_ACT] + "“";
+  $("followup").classList.remove("done");
+}
+function hideFollowup() { $("followup").classList.add("done"); }
+
+$("followupYes").addEventListener("click", async () => {
+  try { await patchDone(lastRow.id, true); } catch (e) { setStatus("Konnte nicht in Baserow vermerken (offline?) – aber gut, dass du dran warst!", "err"); }
+  $("followupYes").parentElement.parentElement.innerHTML = "<div class='answered'>Schön, dass du dir drum gekümmert hast 🌿</div>";
+});
+$("followupNo").addEventListener("click", async () => {
+  try { await patchDone(lastRow.id, false); } catch (e) { /* offline: still bestätigen */ }
+  $("followupNo").parentElement.parentElement.innerHTML = "<div class='answered'>Alles okay – heute ist ein neuer Check-in. 🌱</div>";
+});
+
+// ---------------- Speichern -------------------------------------------------
 $("save").addEventListener("click", async () => {
   const btn = $("save");
   const row = {
@@ -161,28 +284,39 @@ $("save").addEventListener("click", async () => {
   try {
     await sendRow(row);
     setStatus("✓ Gespeichert – pass auf dich auf! 🌿", "ok");
+    gardenGrows();
+    hideFollowup();
   } catch (e) {
-    // Offline / Fehler: lokal parken und später automatisch nachsenden
     const q = JSON.parse(localStorage.getItem("scci_queue") || "[]");
     q.push(row);
     localStorage.setItem("scci_queue", JSON.stringify(q));
     setStatus("Gerade nicht gesendet – lokal geparkt, wird beim nächsten Mal nachgesendet.", "err");
+    gardenGrows(); // auch offline zählt der Check-in
   }
   btn.disabled = false;
 });
 
-// Geparkte Einträge beim Öffnen automatisch nachsenden
+// ---------------- Beim Öffnen: Garten + Follow-up + Queue -------------------
 (async () => {
   const q = JSON.parse(localStorage.getItem("scci_queue") || "[]");
-  if (!q.length) return;
-  setStatus("Sende " + q.length + " geparkte Check-ins ...");
-  const rest = [];
-  for (const row of q) { try { await sendRow(row); } catch (e) { rest.push(row); } }
-  localStorage.setItem("scci_queue", JSON.stringify(rest));
-  setStatus(rest.length ? (rest.length + " Check-ins konnten noch nicht gesendet werden.") : "✓ Alle geparkten Check-ins gesendet.", rest.length ? "err" : "ok");
+  if (q.length) {
+    setStatus("Sende " + q.length + " geparkte Check-ins ...");
+    const rest = [];
+    for (const row of q) { try { await sendRow(row); } catch (e) { rest.push(row); } }
+    localStorage.setItem("scci_queue", JSON.stringify(rest));
+    setStatus(rest.length ? (rest.length + " Check-ins konnten noch nicht gesendet werden.") : "✓ Alle geparkten Check-ins gesendet.", rest.length ? "err" : "ok");
+  }
+  try {
+    const { count, last } = await fetchLatest();
+    renderGarden(count);
+    if (last && last[F_DONE] === null) showFollowup(last);
+  } catch (e) {
+    renderGarden(0);
+    $("gardenCount").textContent = "Baserow nicht erreichbar – Garten pausiert";
+  }
 })();
 
-// Einstellungen
+// ---------------- Einstellungen ---------------------------------------------
 function loadCfgInputs() { $("cfgUrl").value = cfg.baserowUrl; $("cfgTable").value = cfg.tableId; $("cfgToken").value = cfg.token; }
 loadCfgInputs();
 $("cfgSave").addEventListener("click", () => {
@@ -190,7 +324,7 @@ $("cfgSave").addEventListener("click", () => {
   cfg.tableId = $("cfgTable").value.trim();
   cfg.token = $("cfgToken").value.trim();
   localStorage.setItem("scci_cfg", JSON.stringify(cfg));
-  setStatus("Einstellungen gespeichert.", "ok");
+  setStatus("Einstellungen gespeichert – lade die Seite neu, damit Garten & Follow-up aktualisieren.", "ok");
 });
 </script>
 </body>
