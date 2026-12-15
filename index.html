@@ -280,11 +280,9 @@ function renderGarden(count, animateLast) {
   back.forEach((i, k) => addPlant("back", k, back.length, animateLast ? undefined : i * 70, i));
   front.forEach((i, k) => addPlant("front", k, front.length, animateLast ? undefined : i * 70, i));
   if (animateLast && shown > 0) {
-    // nur die neueste Pflanze animiert einsprießen lassen
+    // nur die neueste Pflanze animiert einsprießen lassen, Rest steht still
     const all = document.querySelectorAll("#garden .plant");
-    const last = all[all.length - 1];
-    if (last) last.style.animationDelay = "0ms";
-    else all.forEach(p => p.style.animation = "none");
+    all.forEach((p, k) => { if (k < all.length - 1) p.style.animation = "none"; });
   }
   updateCount();
 }
