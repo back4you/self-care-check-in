@@ -355,13 +355,19 @@ $("save").addEventListener("click", async () => {
     localStorage.setItem("scci_queue", JSON.stringify(rest));
     setStatus(rest.length ? (rest.length + " Check-ins konnten noch nicht gesendet werden.") : "✓ Alle geparkten Check-ins gesendet.", rest.length ? "err" : "ok");
   }
+  let latest = null;
   try {
-    const { count, last } = await fetchLatest();
-    renderGarden(count);
-    if (last && last[F_DONE] === null) showFollowup(last);
+    latest = await fetchLatest();
   } catch (e) {
-    renderGarden(0);
     $("gardenCount").textContent = "Baserow nicht erreichbar – Garten pausiert";
+  }
+  if (latest) {
+    try {
+      renderGarden(latest.count);
+      if (latest.last && latest.last[F_DONE] === null) showFollowup(latest.last);
+    } catch (e) {
+      setStatus("Garten-Darstellung hat ein Problem: " + e.message, "err");
+    }
   }
 })();
 
