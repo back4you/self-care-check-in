@@ -253,10 +253,10 @@ function addPlant(tier, idx, total, animateDelay, pattern) {
   if (back) wrap.style.bottom = [64, 92, 78][patternIdx] + "px";
   if (animateDelay !== undefined) wrap.style.animationDelay = animateDelay + "ms";
   const img = document.createElement("img");
-  img.src = "assets/" + PLANT_FILES[i % PLANT_FILES.length];
+  img.src = "assets/" + PLANT_FILES[pattern % PLANT_FILES.length];
   img.alt = "";
   img.onerror = () => {   // Fallback: Emoji statt Grafik
-    wrap.textContent = PLANT_FALLBACK[i % PLANT_FALLBACK.length];
+    wrap.textContent = PLANT_FALLBACK[pattern % PLANT_FALLBACK.length];
     wrap.style.fontSize = "1.4rem";
   };
   wrap.appendChild(img);
