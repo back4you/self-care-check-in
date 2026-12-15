@@ -20,9 +20,9 @@
 
   /* ---------- GARTEN ---------- */
   .garden {
-    position: relative; height: 240px; border-radius: 16px; overflow: hidden;
-    background: linear-gradient(180deg, #d8ecf7 0%, #eef7f0 62%, #dceccf 63%, #c3dfb4 100%);
-    box-shadow: 0 2px 10px rgba(60,50,40,.07); margin-bottom: 16px;
+    position: relative; height: 320px; overflow: hidden;
+    background: linear-gradient(180deg, #d8ecf7 0%, #eef7f0 55%, #dceccf 56%, #c3dfb4 100%);
+    margin: 0 -16px 16px; width: calc(100% + 32px);
   }
   .garden .sun { position: absolute; top: 10px; right: 14px; font-size: 1.8rem; opacity: .9; }
   .plant {
@@ -31,6 +31,9 @@
     filter: drop-shadow(2px 3px 2px rgba(40,60,20,.25));
   }
   .plant img { display: block; height: 100%; width: auto; }
+  .plant.back { z-index: 1; }
+  .plant.front { z-index: 2; }
+  .plant.back img { filter: blur(.7px) saturate(.85) brightness(1.03); }
   @keyframes grow { from { transform: scale(0) translateY(10px); } to { transform: scale(1) translateY(0); } }
   .garden .count {
     position: absolute; top: 10px; left: 12px; font-size: .8rem; font-weight: 600;
@@ -234,12 +237,14 @@ let plantCount = 0;
 
 function addPlant(i, animateDelay) {
   const wrap = document.createElement("div");
-  wrap.className = "plant";
+  const back = ((i * 7) % 10) < 4;               // ~40% der Pflanzen sitzen im Hintergrund
+  wrap.className = "plant " + (back ? "back" : "front");
   // Deterministisch pseudo-zufällige, aber gleichbleibende Position/Höhe
-  const x = 3 + ((i * 53) % 94);                 // 3..97 %
-  const h = 45 + ((i * 29) % 55);                // 45..99 px hoch (Spielfeld 240px)
+  const x = back ? (2 + ((i * 37) % 96)) : (3 + ((i * 53) % 94));
+  const h = back ? (35 + ((i * 29) % 40)) : (60 + ((i * 29) % 65));
   wrap.style.left = x + "%";
   wrap.style.height = h + "px";
+  if (back) wrap.style.bottom = (70 + ((i * 13) % 50)) + "px"; // hinter der vorderen Reihe
   if (animateDelay !== undefined) wrap.style.animationDelay = animateDelay + "ms";
   const img = document.createElement("img");
   img.src = "assets/" + PLANT_FILES[i % PLANT_FILES.length];
