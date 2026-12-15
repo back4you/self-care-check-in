@@ -21,7 +21,11 @@
   /* ---------- GARTEN ---------- */
   .garden {
     position: relative; height: 320px; overflow: hidden;
-    background: linear-gradient(180deg, #d8ecf7 0%, #eef7f0 55%, #dceccf 56%, #c3dfb4 100%);
+    background:
+      radial-gradient(140% 90% at 80% 8%, rgba(255,252,240,.55) 0%, transparent 55%),
+      radial-gradient(90% 55% at 15% 42%, rgba(213,232,212,.5) 0%, transparent 70%),
+      radial-gradient(70% 40% at 70% 48%, rgba(226,238,205,.45) 0%, transparent 75%),
+      linear-gradient(180deg, #eef5f8 0%, #eaf3ee 38%, #e0edc9 62%, #ccdfae 100%);
     margin: 0 -16px 16px; width: calc(100% + 32px);
   }
   .garden .sun { position: absolute; top: 10px; right: 14px; font-size: 1.8rem; opacity: .9; }
@@ -233,16 +237,20 @@ async function patchDone(rowId, value) {
 // ---------------- GARTEN ----------------------------------------------------
 let plantCount = 0;
 
-function addPlant(i, animateDelay) {
+function addPlant(tier, idx, total, animateDelay, pattern) {
   const wrap = document.createElement("div");
-  const back = ((i * 7) % 10) < 4;               // ~40% der Pflanzen sitzen im Hintergrund
+  const back = tier === "back";
   wrap.className = "plant " + (back ? "back" : "front");
-  // Deterministisch pseudo-zufällige, aber gleichbleibende Position/Höhe
-  const x = back ? (2 + ((i * 37) % 96)) : (3 + ((i * 53) % 94));
-  const h = back ? (35 + ((i * 29) % 40)) : (60 + ((i * 29) % 65));
-  wrap.style.left = x + "%";
+  // Regelmäßige Verteilung: Pflanzen gleichmäßig über die Breite gereiht
+  const x = ((idx + 0.5) / total) * 100;
+  // Höhe: festes, sich sanft abwechselndes Muster (kein Zufall)
+  const patternIdx = pattern % 3;
+  const h = back
+    ? [52, 38, 46][patternIdx]
+    : [96, 72, 108][patternIdx];
+  wrap.style.left = "calc(" + x + "% - " + (h / 2) + "px)";
   wrap.style.height = h + "px";
-  if (back) wrap.style.bottom = (70 + ((i * 13) % 50)) + "px"; // hinter der vorderen Reihe
+  if (back) wrap.style.bottom = [64, 92, 78][patternIdx] + "px";
   if (animateDelay !== undefined) wrap.style.animationDelay = animateDelay + "ms";
   const img = document.createElement("img");
   img.src = "assets/" + PLANT_FILES[i % PLANT_FILES.length];
@@ -255,17 +263,38 @@ function addPlant(i, animateDelay) {
   $("garden").appendChild(wrap);
 }
 
-function renderGarden(count) {
+function gardenLayout(count) {
+  // Reihenfolge: kleine/hinten zuerst wachsende Reihen, dann vorne
+  // Zuteilung: jede 5. Pflanze-Paar-Gruppe -> 2 hinten, 3 vorne (regelmäßig)
+  const back = [], front = [];
+  for (let i = 0; i < count; i++) {
+    if (i % 5 < 2) back.push(i); else front.push(i);
+  }
+  return { back, front };
+}
+
+function renderGarden(count, animateLast) {
   plantCount = count;
   const shown = Math.min(count, 28); // danach gilt der Garten als "voll"
-  for (let i = 0; i < shown; i++) addPlant(i, i * 70);
+  const { back, front } = gardenLayout(shown);
+  back.forEach((i, k) => addPlant("back", k, back.length, animateLast ? undefined : i * 70, i));
+  front.forEach((i, k) => addPlant("front", k, front.length, animateLast ? undefined : i * 70, i));
+  if (animateLast && shown > 0) {
+    // nur die neueste Pflanze animiert einsprießen lassen
+    const all = document.querySelectorAll("#garden .plant");
+    const last = all[all.length - 1];
+    if (last) last.style.animationDelay = "0ms";
+    else all.forEach(p => p.style.animation = "none");
+  }
   updateCount();
 }
 
 function gardenGrows() {
   plantCount++;
-  if (plantCount <= 29) addPlant(Math.min(plantCount, 29) - 1, 0);
-  updateCount();
+  // Garten komplett neu und regelmäßig anordnen, nur die neue Pflanze animiert
+  const garden = $("garden");
+  garden.querySelectorAll(".plant").forEach(p => p.remove());
+  renderGarden(Math.min(plantCount, 28), true);
 }
 
 function updateCount() {
