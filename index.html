@@ -99,7 +99,6 @@
   <div class="sub" id="timestamp"></div>
 
   <div class="garden" id="garden">
-    <div class="sun">☀️</div>
     <div class="count" id="gardenCount">… Check-ins</div>
   </div>
 
@@ -150,7 +149,6 @@
       <button class="save" id="cfgSave" style="margin-top:14px;padding:10px">Speichern</button>
     </div>
   </details>
-  <footer>Daten bleiben lokal im Browser, bis sie an deine Baserow-Tabelle gesendet werden.</footer>
 </div>
 
 <script>
@@ -332,9 +330,10 @@ $("save").addEventListener("click", async () => {
   btn.disabled = true;
   try {
     await sendRow(row);
-    setStatus("✓ Gespeichert – pass auf dich auf! 🌿", "ok");
+    setStatus("✓ Gespeichert – take care! 🌿", "ok");
     gardenGrows();
     hideFollowup();
+    resetForm();
   } catch (e) {
     const q = JSON.parse(localStorage.getItem("scci_queue") || "[]");
     q.push(row);
@@ -344,6 +343,16 @@ $("save").addEventListener("click", async () => {
   }
   btn.disabled = false;
 });
+
+// ---------------- Formular nach dem Speichern zurücksetzen -------------------
+function resetForm() {
+  $("mood").value = 6;
+  $("moodValue").textContent = "6";
+  $("moodEmoji").textContent = emojis[6];
+  $("feeling").value = "";
+  $("activity").value = "";
+  document.querySelectorAll(".chip.on").forEach(c => c.classList.remove("on"));
+}
 
 // ---------------- Beim Öffnen: Garten + Follow-up + Queue -------------------
 (async () => {
