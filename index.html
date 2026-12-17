@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Self-Care Check-in</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 88C20 64 8 48 8 32 8 18 19 8 32 8c8 0 15 4 18 10 3-6 10-10 18-10 13 0 24 10 24 24 0 16-12 32-42 56z' fill='%23b57edc'/%3E%3C/svg%3E">
 <style>
   :root {
     --bg: #faf6f0; --card: #ffffff; --ink: #3d3a36; --soft: #8a8378;
@@ -115,22 +116,21 @@
   <div class="card">
     <span class="label">Wie geht's dir gerade? (1 = schwer, 10 = richtig gut)</span>
     <div class="mood-row">
-      <div class="mood-emoji" id="moodEmoji">😐</div>
+      <div class="mood-emoji" id="moodEmoji"></div>
       <input type="range" id="mood" min="1" max="10" value="6">
-      <div class="mood-value" id="moodValue">6</div>
+      <div class="mood-value" id="moodValue"></div>
     </div>
   </div>
 
   <div class="card">
     <span class="label">Welches Gefühl hast du gerade?</span>
-    <input type="text" id="feeling" placeholder="z. B. ruhig, angespannt, neugierig ...">
+    <input type="text" id="feeling" placeholder="...">
     <div class="chips" id="feelingChips"></div>
   </div>
 
   <div class="card">
     <span class="label">Was kannst du dir gerade Gutes tun?</span>
-    <input type="text" id="activity" placeholder="Deine Selbstfürsorge-Handlung ...">
-    <div class="hint">Fällt dir gerade nichts ein? Hier ein paar Ideen:</div>
+    <input type="text" id="activity" placeholder="...">
     <div class="chips" id="activityChips"></div>
   </div>
 
@@ -181,8 +181,10 @@ const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem("scci_cf
 $("timestamp").textContent = new Date().toLocaleString("de-DE", { dateStyle: "full", timeStyle: "short" });
 
 const emojis = {1:"😖",2:"🙁",3:"😕",4:"😔",5:"😐",6:"🙂",7:"😊",8:"😄",9:"🤩",10:"🥰"};
+let moodTouched = false;
 $("mood").addEventListener("input", e => {
   const v = +e.target.value;
+  moodTouched = true;
   $("moodValue").textContent = v;
   $("moodEmoji").textContent = emojis[v];
 });
@@ -321,7 +323,7 @@ function hideFollowup() { $("followup").classList.add("done"); }
 $("followupYes").addEventListener("click", async () => {
   markAnswered(lastRow.id);
   try { await patchDone(lastRow.id, true); } catch (e) { setStatus("Konnte nicht in Baserow vermerken (offline?) – aber gut, dass du dran warst!", "err"); }
-  $("followupYes").parentElement.parentElement.innerHTML = "<div class='answered'>Schön, dass du dir drum gekümmert hast 🌿</div>";
+  $("followupYes").parentElement.parentElement.innerHTML = "<div class='answered'>Schön dass du dich um dich gekümmert hast! 🌿</div>";
 });
 $("followupNo").addEventListener("click", async () => {
   markAnswered(lastRow.id);
@@ -334,10 +336,10 @@ $("save").addEventListener("click", async () => {
   const btn = $("save");
   const row = {
     [F_DATE]: new Date().toISOString(),
-    [F_MOOD]: +$("mood").value,
     [F_FEEL]: $("feeling").value.trim(),
     [F_ACT]: $("activity").value.trim()
   };
+  if (moodTouched) row[F_MOOD] = +$("mood").value;
   btn.disabled = true;
   try {
     await sendRow(row);
@@ -358,8 +360,9 @@ $("save").addEventListener("click", async () => {
 // ---------------- Formular nach dem Speichern zurücksetzen -------------------
 function resetForm() {
   $("mood").value = 6;
-  $("moodValue").textContent = "6";
-  $("moodEmoji").textContent = emojis[6];
+  moodTouched = false;
+  $("moodValue").textContent = "";
+  $("moodEmoji").textContent = "";
   $("feeling").value = "";
   $("activity").value = "";
   document.querySelectorAll(".chip.on").forEach(c => c.classList.remove("on"));
