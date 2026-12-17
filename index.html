@@ -302,6 +302,15 @@ function updateCount() {
 
 // ---------------- FOLLOW-UP (letzte Sache erledigt?) ------------------------
 let lastRow = null;
+// Lokales Protokoll der schon beantworteten Eintraege (Checkbox kann "false" nicht
+// von "nie gefragt" unterscheiden, deshalb merkt sich der Browser die IDs zusaetzlich)
+function isAnswered(rowId) {
+  return (JSON.parse(localStorage.getItem("scci_answered") || "[]")).indexOf(rowId) >= 0;
+}
+function markAnswered(rowId) {
+  const a = JSON.parse(localStorage.getItem("scci_answered") || "[]");
+  if (a.indexOf(rowId) < 0) { a.push(rowId); localStorage.setItem("scci_answered", JSON.stringify(a)); }
+}
 function showFollowup(row) {
   lastRow = row;
   $("followupVow").textContent = "„" + row[F_ACT] + "“";
@@ -310,10 +319,12 @@ function showFollowup(row) {
 function hideFollowup() { $("followup").classList.add("done"); }
 
 $("followupYes").addEventListener("click", async () => {
+  markAnswered(lastRow.id);
   try { await patchDone(lastRow.id, true); } catch (e) { setStatus("Konnte nicht in Baserow vermerken (offline?) – aber gut, dass du dran warst!", "err"); }
   $("followupYes").parentElement.parentElement.innerHTML = "<div class='answered'>Schön, dass du dir drum gekümmert hast 🌿</div>";
 });
 $("followupNo").addEventListener("click", async () => {
+  markAnswered(lastRow.id);
   try { await patchDone(lastRow.id, false); } catch (e) { /* offline: still bestätigen */ }
   $("followupNo").parentElement.parentElement.innerHTML = "<div class='answered'>Alles okay – heute ist ein neuer Check-in. 🌱</div>";
 });
@@ -373,7 +384,7 @@ function resetForm() {
   if (latest) {
     try {
       renderGarden(latest.count);
-      if (latest.last && latest.last[F_DONE] === null) showFollowup(latest.last);
+      if (latest.last && latest.last[F_DONE] !== true && !isAnswered(latest.last.id)) showFollowup(latest.last);
     } catch (e) {
       setStatus("Garten-Darstellung hat ein Problem: " + e.message, "err");
     }
