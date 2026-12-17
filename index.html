@@ -21,7 +21,7 @@
 
   /* ---------- GARTEN ---------- */
   .garden {
-    position: relative; height: 320px; overflow: hidden;
+    position: relative; height: 170px; overflow: hidden;
     background:
       radial-gradient(140% 90% at 80% 8%, rgba(255,255,252,.65) 0%, transparent 55%),
       radial-gradient(90% 55% at 15% 42%, rgba(248,244,236,.55) 0%, transparent 70%),
@@ -306,6 +306,14 @@ function updateCount() {
 let lastRow = null;
 // Lokales Protokoll der schon beantworteten Eintraege (Checkbox kann "false" nicht
 // von "nie gefragt" unterscheiden, deshalb merkt sich der Browser die IDs zusaetzlich)
+function followUpDue(row) {
+  // Frage erst fruehestens 10 Minuten nach dem Absenden des Check-ins stellen
+  try {
+    const sent = new Date(row[F_DATE]).getTime();
+    if (isNaN(sent)) return true;
+    return (Date.now() - sent) >= 10 * 60 * 1000;
+  } catch (e) { return true; }
+}
 function isAnswered(rowId) {
   return (JSON.parse(localStorage.getItem("scci_answered") || "[]")).indexOf(rowId) >= 0;
 }
@@ -387,7 +395,7 @@ function resetForm() {
   if (latest) {
     try {
       renderGarden(latest.count);
-      if (latest.last && latest.last[F_DONE] !== true && !isAnswered(latest.last.id)) showFollowup(latest.last);
+      if (latest.last && latest.last[F_DONE] !== true && !isAnswered(latest.last.id) && followUpDue(latest.last)) showFollowup(latest.last);
     } catch (e) {
       setStatus("Garten-Darstellung hat ein Problem: " + e.message, "err");
     }
