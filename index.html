@@ -177,6 +177,7 @@ const PLANT_FALLBACK = ["🌱","🌷","🌼","🌻","🌿","🌸","🍀","🌺"]
 
 const $ = id => document.getElementById(id);
 const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem("scci_cfg") || "{}"));
+try { const vs = JSON.parse(localStorage.getItem("vibe-settings") || "null"); const a = vs && vs.apps && vs.apps."selfCheckin"; if (a) { if (a.token) cfg.token = a.token; if (a.tabCheckin) cfg.tableId = a.tabCheckin; if (a.baserowUrl) cfg.baserowUrl = a.baserowUrl; } } catch(e) {}
 
 $("timestamp").textContent = new Date().toLocaleString("de-DE", { dateStyle: "full", timeStyle: "short" });
 
